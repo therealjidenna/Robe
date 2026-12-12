@@ -38,7 +38,11 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             Store.refresh()
-            WaterReminder.schedule(this)
+            try {
+                WaterReminder.schedule(this)
+            } catch (e: Throwable) {
+                CrashLogger.record(this, e)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,18 +52,38 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
 
-        WaterReminder.createChannel(this)
-        WaterReminder.schedule(this)
-
-        if (savedInstanceState == null && !Store.askedPermissions(this)) {
-            Store.setAskedPermissions(this)
-            requestAppPermissions()
-        }
-
         setContent {
             RobeTheme {
-                RobeApp(onRequestPermissions = { requestAppPermissions() })
+                var report by remember { mutableStateOf(CrashLogger.last(this@MainActivity)) }
+                val current = report
+                if (current != null) {
+                    CrashScreen(
+                        report = current,
+                        onContinue = {
+                            CrashLogger.clear(this@MainActivity)
+                            report = null
+                        }
+                    )
+                } else {
+                    RobeApp(onRequestPermissions = { requestAppPermissions() })
+                }
             }
+        }
+
+        try {
+            WaterReminder.createChannel(this)
+            WaterReminder.schedule(this)
+        } catch (e: Throwable) {
+            CrashLogger.record(this, e)
+        }
+
+        try {
+            if (savedInstanceState == null && !Store.askedPermissions(this)) {
+                Store.setAskedPermissions(this)
+                requestAppPermissions()
+            }
+        } catch (e: Throwable) {
+            CrashLogger.record(this, e)
         }
     }
 
